@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markov Confluence — Persistence, Not Proliferation</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400&display=swap');
+        
+        :root {
+            --bg-deep: #0a0c10;
+            --bg-surface: #12151c;
+            --bg-elevated: #1a1e28;
+            --text-primary: #e8e6e3;
+            --text-secondary: #7dd3c0;
+            --text-muted: #4a9b8f;
+            --accent-memory: #4a9bc4;
+            --accent-teleology: #c4785a;
+            --accent-goal1: #7eb07a;
+            --accent-goal2: #9a7eb0;
+            --accent-goal3: #b0a07a;
+            --border-subtle: rgba(125, 211, 192, 0.12);
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        
+        body {
+            font-family: 'Crimson Pro', Georgia, serif;
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            line-height: 1.7;
+            font-size: 18px;
+        }
+        
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23noise)'/%3E%3C/svg%3E");
+            opacity: 0.03;
+            pointer-events: none;
+            z-index: 1000;
+        }
+        
+        .container { max-width: 900px; margin: 0 auto; padding: 0 2rem; }
+        
+        header {
+            padding: 6rem 0 4rem;
+            text-align: center;
+            border-bottom: 1px solid var(--border-subtle);
+            position: relative;
+        }
+        
+        header::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 1px;
+            background: linear-gradient(90deg, var(--accent-memory), var(--accent-teleology));
+        }
+        
+        .title-small {
+            font-size: 0.75rem;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 1.5rem;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        h1 {
+            font-size: clamp(2.2rem, 5vw, 3.2rem);
+            font-weight: 300;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .subtitle { font-size: 1.3rem; font-style: italic; color: var(--text-secondary); font-weight: 300; }
+        section { padding: 4rem 0; }
+        .preamble, .postamble { border-bottom: 1px solid var(--border-subtle); }
+        
+        h2 {
+            font-size: 1.1rem;
+            font-weight: 400;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        h3 {
+            font-size: 0.9rem;
+            font-weight: 400;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin: 2rem 0 1rem;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        p { margin-bottom: 1.5rem; color: var(--text-secondary); }
+        p.lead { font-size: 1.25rem; color: var(--text-primary); font-weight: 300; }
+        strong { color: var(--text-primary); }
+        em { color: var(--text-primary); font-style: italic; }
+        
+        .concept-box {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 4px;
+            padding: 2rem;
+            margin: 2.5rem 0;
+            position: relative;
+        }
+        
+        .concept-box::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--accent-memory), transparent 50%, var(--accent-teleology));
+        }
+        
+        .var-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5rem 0;
+            font-size: 0.95rem;
+        }
+        
+        .var-table th {
+            text-align: left;
+            padding: 0.6rem 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 400;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+        
+        .var-table td {
+            padding: 0.6rem 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+            color: var(--text-secondary);
+        }
+        
+        .var-table td:first-child {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+        
+        .var-table tr:last-child td { border-bottom: none; }
+        
+        .var-memory { color: var(--accent-memory) !important; }
+        .var-teleology { color: var(--accent-teleology) !important; }
+        .var-goal1 { color: var(--accent-goal1) !important; }
+        .var-goal2 { color: var(--accent-goal2) !important; }
+        .var-goal3 { color: var(--accent-goal3) !important; }
+        
+        .force-diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+            margin: 2rem 0;
+            flex-wrap: wrap;
+        }
+        
+        .force-label {
+            text-align: center;
+            padding: 1rem 1.5rem;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+        
+        .force-label.memory {
+            background: rgba(74, 155, 196, 0.1);
+            border: 1px solid var(--accent-memory);
+            color: var(--accent-memory);
+        }
+        
+        .force-label.teleology {
+            background: rgba(196, 120, 90, 0.1);
+            border: 1px solid var(--accent-teleology);
+            color: var(--accent-teleology);
+        }
+        
+        .force-label span {
+            display: block;
+            font-size: 0.7rem;
+            opacity: 0.7;
+            margin-top: 0.3rem;
+            font-family: 'Crimson Pro', serif;
+            font-style: italic;
+        }
+        
+        .arrow { font-size: 1.5rem; color: var(--text-muted); }
+        
+        .simulation-section {
+            background: var(--bg-surface);
+            padding: 4rem 0;
+            margin: 0 -2rem;
+            padding-left: 2rem;
+            padding-right: 2rem;
+        }
+        
+        .simulation-wrapper { max-width: 1100px; margin: 0 auto; }
+        
+        .canvas-container {
+            background: var(--bg-deep);
+            border: 1px solid var(--border-subtle);
+            border-radius: 4px;
+            padding: 1rem;
+            margin: 2rem 0;
+        }
+        
+        canvas { display: block; width: 100%; height: auto; border-radius: 2px; }
+        
+        .controls-section { margin: 1.5rem 0; }
+        .controls-section h3 { margin: 1.5rem 0 0.8rem; font-size: 0.7rem; text-align: center; }
+        
+        .quick-toggles {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            margin: 0.8rem 0;
+            justify-content: center;
+        }
+        
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: 4px;
+            padding: 0.4rem 0.6rem;
+            gap: 0.4rem;
+        }
+        
+        .toggle-group label {
+            font-size: 0.7rem;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+        }
+        
+        .toggle-group.goal1 { border-color: var(--accent-goal1); }
+        .toggle-group.goal1 label { color: var(--accent-goal1); }
+        .toggle-group.goal2 { border-color: var(--accent-goal2); }
+        .toggle-group.goal2 label { color: var(--accent-goal2); }
+        .toggle-group.goal3 { border-color: var(--accent-goal3); }
+        .toggle-group.goal3 label { color: var(--accent-goal3); }
+        
+        .toggle-btn {
+            width: 24px;
+            height: 24px;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-deep);
+            color: var(--text-secondary);
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+        }
+        
+        .toggle-btn:hover { background: var(--bg-surface); border-color: var(--text-muted); }
+        .toggle-btn:active { transform: scale(0.95); }
+        
+        .toggle-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-primary);
+            min-width: 36px;
+            text-align: center;
+        }
+        
+        .schedule-btns { display: flex; gap: 0.3rem; }
+        
+        .schedule-btn {
+            padding: 0.4rem 0.6rem;
+            font-size: 0.65rem;
+            font-family: 'JetBrains Mono', monospace;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-deep);
+            color: var(--text-muted);
+            border-radius: 3px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-transform: uppercase;
+        }
+        
+        .schedule-btn:hover { border-color: var(--text-muted); color: var(--text-secondary); }
+        .schedule-btn.active { background: var(--text-muted); color: var(--bg-deep); border-color: var(--text-muted); }
+        
+        .action-bar { display: flex; gap: 0.5rem; justify-content: center; margin: 1.5rem 0; }
+        
+        .action-btn {
+            padding: 0.6rem 1.2rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            border: 1px solid var(--border-subtle);
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+        }
+        
+        .action-btn.primary { background: var(--text-secondary); color: var(--bg-deep); border-color: var(--text-secondary); }
+        .action-btn.primary:hover { background: var(--text-primary); border-color: var(--text-primary); }
+        .action-btn.secondary { background: transparent; color: var(--text-secondary); }
+        .action-btn.secondary:hover { border-color: var(--text-secondary); color: var(--text-primary); }
+        
+        .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin: 1.5rem 0; }
+        
+        .metric {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: 4px;
+            padding: 0.8rem;
+            text-align: center;
+        }
+        
+        .metric-value { font-family: 'JetBrains Mono', monospace; font-size: 1.4rem; color: var(--text-primary); margin-bottom: 0.2rem; }
+        .metric-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+        
+        .legend { display: flex; gap: 1.5rem; justify-content: center; flex-wrap: wrap; margin: 1rem 0; font-size: 0.8rem; }
+        .legend-item { display: flex; align-items: center; gap: 0.4rem; color: var(--text-secondary); }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+        
+        .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin: 2rem 0; }
+        
+        .chart-container {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: 4px;
+            padding: 0.8rem;
+        }
+        
+        .chart-container h4 {
+            font-size: 0.65rem;
+            font-family: 'JetBrains Mono', monospace;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 0.6rem;
+            text-align: center;
+        }
+        
+        .mini-canvas { width: 100%; height: 120px; }
+        
+        .equation {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            background: var(--bg-deep);
+            padding: 1rem 1.5rem;
+            border-radius: 4px;
+            margin: 1.5rem 0;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+        
+        .equation .var { color: var(--accent-memory); font-style: italic; }
+        .equation .teleology-var { color: var(--accent-teleology); font-style: italic; }
+        
+        .insight-list { list-style: none; margin: 2rem 0; }
+        
+        .insight-list li {
+            padding: 1rem 0 1rem 2rem;
+            border-bottom: 1px solid var(--border-subtle);
+            position: relative;
+            color: var(--text-secondary);
+        }
+        
+        .insight-list li::before { content: '→'; position: absolute; left: 0; color: var(--text-muted); }
+        .insight-list li:last-child { border-bottom: none; }
+        
+        footer {
+            padding: 3rem 0;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--border-subtle);
+        }
+        
+        footer a { color: var(--text-secondary); text-decoration: none; }
+        footer a:hover { color: var(--text-primary); }
+        
+        @media (max-width: 700px) {
+            .metrics { grid-template-columns: repeat(2, 1fr); }
+            .var-table { font-size: 0.85rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <p class="title-small">An Interactive Exploration</p>
+            <h1>Markov Confluence</h1>
+            <p class="subtitle">Persistence, not proliferation</p>
+        </header>
+        
+        <section class="preamble">
+            <h2>The Thesis</h2>
+            <p class="lead">
+                Cosmological narratives often privilege branching: multiverses, Everettian worlds, infinite paths. 
+                We pursue the opposite—that <em>stationarity</em>, not proliferation, marks persistence.
+            </p>
+            <p>
+                This simulation explores when stochastic systems exhibit <strong>confluence</strong> rather than unchecked dispersion. 
+                The core thesis is operational: coupling memory (a retarded influence from past states) with anticipation 
+                (a forward bias toward expected futures) produces stable, low-entropy trajectories in nonstationary environments.
+            </p>
+            
+            <div class="concept-box">
+                <p style="margin-bottom: 1.5rem; color: var(--text-primary);">
+                    Each agent in this ensemble is shaped by two competing forces:
+                </p>
+                <div class="force-diagram">
+                    <div class="force-label memory">F<sub>ret</sub><span>Retarded (Memory)</span></div>
+                    <span class="arrow">⟷</span>
+                    <div class="force-label teleology">F<sub>adv</sub><span>Advanced (Teleology)</span></div>
+                </div>
+                <p style="margin-bottom: 0; text-align: center; font-style: italic; color: var(--text-muted);">
+                    The teleological weight λ(t) governs their balance—tuning the dial between recollection and projection.
+                </p>
+            </div>
+            
+            <h3>The Variables</h3>
+            <table class="var-table">
+                <tr>
+                    <th>Symbol</th>
+                    <th>Name</th>
+                    <th>Role</th>
+                </tr>
+                <tr>
+                    <td class="var-teleology">λ(t)</td>
+                    <td>Teleological weight</td>
+                    <td>Time-varying balance between memory and goal-seeking. At λ=0, agents drift by memory alone; at λ=1, they pursue goals aggressively.</td>
+                </tr>
+                <tr>
+                    <td>γ</td>
+                    <td>Velocity damping</td>
+                    <td>Momentum retention (0–1). High γ means agents coast; low γ means they respond quickly to forces.</td>
+                </tr>
+                <tr>
+                    <td>σ</td>
+                    <td>Noise amplitude</td>
+                    <td>Stochastic perturbation strength. Higher σ increases exploration but also dispersion.</td>
+                </tr>
+                <tr>
+                    <td class="var-memory">a<sub>ret</sub></td>
+                    <td>Memory strength</td>
+                    <td>Pull toward exponentially-weighted past positions. High values anchor agents to their history.</td>
+                </tr>
+                <tr>
+                    <td class="var-teleology">a<sub>adv</sub></td>
+                    <td>Teleology strength</td>
+                    <td>Pull toward goals (scaled by λ). Higher values make goal-seeking more aggressive.</td>
+                </tr>
+                <tr>
+                    <td>τ</td>
+                    <td>Temperature</td>
+                    <td>Softmax sharpness for goal weighting. Low τ → decisive (nearest goal dominates); high τ → exploratory (weights spread).</td>
+                </tr>
+                <tr>
+                    <td class="var-goal1">U<sub>i</sub></td>
+                    <td>Goal utility</td>
+                    <td>Relative attractiveness of each goal. Higher U means stronger pull, more agents converge there.</td>
+                </tr>
+                <tr>
+                    <td>N</td>
+                    <td>Ensemble size</td>
+                    <td>Number of independent trajectories simulated in parallel.</td>
+                </tr>
+            </table>
+            
+            <div class="equation">
+                <span class="var">v</span><sub>t</sub> = γ<span class="var">v</span><sub>t-1</sub> + 
+                <span class="var">F</span><sub>ret</sub> + 
+                <span class="teleology-var">λ(t)</span> · <span class="teleology-var">F</span><sub>adv</sub> + ξ<sub>t</sub>
+            </div>
+            
+            <p>
+                The ensemble is <em>merely</em> a computational representation of possible trajectories under uncertainty; 
+                it does not entail a physical proliferation of worlds. The system behaves <em>as if</em> goal-directed—yet requires only present information.
+            </p>
+        </section>
+    </div>
+    
+    <section class="simulation-section">
+        <div class="simulation-wrapper">
+            <h2 style="text-align: center;">Interactive Simulation</h2>
+            
+            <div class="legend">
+                <div class="legend-item"><span class="legend-dot" style="background: var(--accent-goal1)"></span><span id="legendG1">Goal 1 (U=1.0)</span></div>
+                <div class="legend-item"><span class="legend-dot" style="background: var(--accent-goal2)"></span><span id="legendG2">Goal 2 (U=0.6)</span></div>
+                <div class="legend-item"><span class="legend-dot" style="background: var(--accent-goal3)"></span><span id="legendG3">Goal 3 (U=0.3)</span></div>
+                <div class="legend-item"><span style="color: var(--text-muted)">○</span>Origin</div>
+            </div>
+            
+            <div class="canvas-container">
+                <canvas id="mainCanvas" width="800" height="520"></canvas>
+            </div>
+            
+            <div class="metrics">
+                <div class="metric"><div class="metric-value" id="stepMetric">0</div><div class="metric-label">Step</div></div>
+                <div class="metric"><div class="metric-value" id="lambdaMetric">0.10</div><div class="metric-label">λ(t)</div></div>
+                <div class="metric"><div class="metric-value" id="distanceMetric">—</div><div class="metric-label">Mean Distance</div></div>
+                <div class="metric"><div class="metric-value" id="varianceMetric">—</div><div class="metric-label">Variance</div></div>
+            </div>
+            
+            <div class="controls-section">
+                <h3>Dynamics</h3>
+                <div class="quick-toggles">
+                    <div class="toggle-group">
+                        <label>λ(t)</label>
+                        <div class="schedule-btns">
+                            <button class="schedule-btn" data-schedule="constant">Const</button>
+                            <button class="schedule-btn active" data-schedule="ramp">Ramp</button>
+                            <button class="schedule-btn" data-schedule="bell">Bell</button>
+                            <button class="schedule-btn" data-schedule="step">Step</button>
+                        </div>
+                    </div>
+                    <div class="toggle-group">
+                        <label>σ</label>
+                        <button class="toggle-btn" data-param="sigmaNoise" data-delta="-0.1">−</button>
+                        <span class="toggle-value" id="sigmaVal">0.9</span>
+                        <button class="toggle-btn" data-param="sigmaNoise" data-delta="0.1">+</button>
+                    </div>
+                    <div class="toggle-group">
+                        <label>γ</label>
+                        <button class="toggle-btn" data-param="gamma" data-delta="-0.05">−</button>
+                        <span class="toggle-value" id="gammaVal">0.60</span>
+                        <button class="toggle-btn" data-param="gamma" data-delta="0.05">+</button>
+                    </div>
+                    <div class="toggle-group">
+                        <label>a<sub>ret</sub></label>
+                        <button class="toggle-btn" data-param="aRet" data-delta="-0.05">−</button>
+                        <span class="toggle-value" id="aRetVal">0.25</span>
+                        <button class="toggle-btn" data-param="aRet" data-delta="0.05">+</button>
+                    </div>
+                    <div class="toggle-group">
+                        <label>a<sub>adv</sub></label>
+                        <button class="toggle-btn" data-param="aAdv" data-delta="-0.02">−</button>
+                        <span class="toggle-value" id="aAdvVal">0.12</span>
+                        <button class="toggle-btn" data-param="aAdv" data-delta="0.02">+</button>
+                    </div>
+                    <div class="toggle-group">
+                        <label>τ</label>
+                        <button class="toggle-btn" data-param="tau" data-delta="-0.5">−</button>
+                        <span class="toggle-value" id="tauVal">3.0</span>
+                        <button class="toggle-btn" data-param="tau" data-delta="0.5">+</button>
+                    </div>
+                    <div class="toggle-group">
+                        <label>N</label>
+                        <button class="toggle-btn" data-param="nPaths" data-delta="-25">−</button>
+                        <span class="toggle-value" id="pathsVal">150</span>
+                        <button class="toggle-btn" data-param="nPaths" data-delta="25">+</button>
+                    </div>
+                </div>
+                
+                <h3>Goal Configuration</h3>
+                <div class="quick-toggles">
+                    <div class="toggle-group goal1">
+                        <label>G1 dist</label>
+                        <button class="toggle-btn" data-goal="0" data-axis="dist" data-delta="-2">−</button>
+                        <span class="toggle-value" id="g1Dist">15.6</span>
+                        <button class="toggle-btn" data-goal="0" data-axis="dist" data-delta="2">+</button>
+                    </div>
+                    <div class="toggle-group goal1">
+                        <label>G1 U</label>
+                        <button class="toggle-btn" data-goal="0" data-axis="util" data-delta="-0.1">−</button>
+                        <span class="toggle-value" id="g1Util">1.0</span>
+                        <button class="toggle-btn" data-goal="0" data-axis="util" data-delta="0.1">+</button>
+                    </div>
+                    <div class="toggle-group goal2">
+                        <label>G2 dist</label>
+                        <button class="toggle-btn" data-goal="1" data-axis="dist" data-delta="-2">−</button>
+                        <span class="toggle-value" id="g2Dist">15.6</span>
+                        <button class="toggle-btn" data-goal="1" data-axis="dist" data-delta="2">+</button>
+                    </div>
+                    <div class="toggle-group goal2">
+                        <label>G2 U</label>
+                        <button class="toggle-btn" data-goal="1" data-axis="util" data-delta="-0.1">−</button>
+                        <span class="toggle-value" id="g2Util">0.6</span>
+                        <button class="toggle-btn" data-goal="1" data-axis="util" data-delta="0.1">+</button>
+                    </div>
+                    <div class="toggle-group goal3">
+                        <label>G3 dist</label>
+                        <button class="toggle-btn" data-goal="2" data-axis="dist" data-delta="-2">−</button>
+                        <span class="toggle-value" id="g3Dist">11.3</span>
+                        <button class="toggle-btn" data-goal="2" data-axis="dist" data-delta="2">+</button>
+                    </div>
+                    <div class="toggle-group goal3">
+                        <label>G3 U</label>
+                        <button class="toggle-btn" data-goal="2" data-axis="util" data-delta="-0.1">−</button>
+                        <span class="toggle-value" id="g3Util">0.3</span>
+                        <button class="toggle-btn" data-goal="2" data-axis="util" data-delta="0.1">+</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-bar">
+                <button class="action-btn primary" id="runBtn">▶ Run</button>
+                <button class="action-btn secondary" id="pauseBtn">⏸ Pause</button>
+                <button class="action-btn secondary" id="resetBtn">↺ Reset</button>
+            </div>
+            
+            <div class="charts-grid">
+                <div class="chart-container"><h4>Mean Distance to Nearest Goal</h4><canvas id="distanceChart" class="mini-canvas"></canvas></div>
+                <div class="chart-container"><h4>Total Variance</h4><canvas id="varianceChart" class="mini-canvas"></canvas></div>
+                <div class="chart-container"><h4>Final Occupancy</h4><canvas id="occupancyChart" class="mini-canvas"></canvas></div>
+                <div class="chart-container"><h4>λ(t) Schedule</h4><canvas id="lambdaChart" class="mini-canvas"></canvas></div>
+            </div>
+        </div>
+    </section>
+    
+    <div class="container">
+        <section class="postamble">
+            <h2>Interpretation</h2>
+            <p class="lead">Confluence without determinism—uncertainty about goals collapses while spatial variability persists.</p>
+            <p>
+                The simulations reveal that coupling retarded and advanced components produces coherence without determinism: 
+                stability arises from memory, adaptation from foresight.
+            </p>
+            
+            <ul class="insight-list">
+                <li><strong>Ramp-up scheduling</strong> most effectively balances exploration and convergence.</li>
+                <li><strong>Entropy first rises</strong> as agents test alternatives, then declines as forward bias consolidates allegiance.</li>
+                <li><strong>Higher-utility goals</strong> retain larger fractions of the ensemble.</li>
+                <li><strong>Goal distance matters</strong>—closer goals capture more agents even with lower utility.</li>
+            </ul>
+            
+            <div class="concept-box">
+                <p style="margin-bottom: 0; text-align: center;">
+                    "Teleology" here refers to a forward-weighting function, not to metaphysical purpose. 
+                    The system behaves <em>as if</em> goal-directed—yet requires only present information.
+                </p>
+            </div>
+        </section>
+        
+        <footer>
+            <p>Based on "Markov Confluence and Time-Symmetric Potentials" — <a href="#">Lee McCulloch-James</a>, Dwight London</p>
+        </footer>
+    </div>
+    
+    <script>
+        // Goal angles (fixed directions, variable distance)
+        const goalAngles = [Math.atan2(10, 12), Math.atan2(12, -10), Math.atan2(-8, 8)];
+        const goalBaseDist = [15.62, 15.62, 11.31];
+        
+        const config = {
+            steps: 350, nPaths: 150, gamma: 0.6, sigmaNoise: 0.9,
+            aRet: 0.25, aAdv: 0.12, emaBeta: 0.15, tau: 3.0,
+            goals: [[12.0, 10.0], [-10.0, 12.0], [8.0, -8.0]],
+            utilities: [1.0, 0.6, 0.3],
+            goalDist: [15.62, 15.62, 11.31],
+            goalColors: ['#7eb07a', '#9a7eb0', '#b0a07a'],
+            pathColors: ['rgba(126,176,122,0.2)', 'rgba(154,126,176,0.2)', 'rgba(176,160,122,0.2)'],
+            schedule: 'ramp'
+        };
+        
+        const paramLimits = {
+            sigmaNoise: {min:0.1, max:2.5}, gamma: {min:0.1, max:0.95},
+            aRet: {min:0.05, max:0.6}, aAdv: {min:0.02, max:0.4},
+            tau: {min:0.5, max:10}, nPaths: {min:25, max:400}
+        };
+        
+        function updateGoalPosition(idx) {
+            const d = config.goalDist[idx];
+            const a = goalAngles[idx];
+            config.goals[idx] = [d * Math.cos(a), d * Math.sin(a)];
+        }
+        
+        let X=[], V=[], M=[], pathGoals=[], currentStep=0, isRunning=false, isPaused=false;
+        let animationId=null, lambdaSchedule=[], distanceHistory=[], varianceHistory=[];
+        
+        const mainCanvas = document.getElementById('mainCanvas');
+        const ctx = mainCanvas.getContext('2d');
+        
+        function lambdaConstant(n, v=0.2) { return Array(n).fill(v); }
+        function lambdaRamp(n, l0=0.1, l1=0.9) { return Array.from({length:n}, (_,i) => l0+(l1-l0)*i/(n-1)); }
+        function lambdaBell(n, pk=0.8, c=0.5, w=0.18, b=0.1) {
+            return Array.from({length:n}, (_,i) => { const t=i/(n-1); return b+pk*Math.exp(-0.5*((t-c)/w)**2); });
+        }
+        function lambdaStep(n, e=0.1, l=0.9, sw=0.7) {
+            return Array.from({length:n}, (_,i) => i/(n-1)<sw ? e : l);
+        }
+        
+        function getSchedule() {
+            switch(config.schedule) {
+                case 'constant': return lambdaConstant(config.steps);
+                case 'ramp': return lambdaRamp(config.steps);
+                case 'bell': return lambdaBell(config.steps);
+                case 'step': return lambdaStep(config.steps);
+                default: return lambdaRamp(config.steps);
+            }
+        }
+        
+        function randn() {
+            let u=0, v=0;
+            while(u===0) u=Math.random();
+            while(v===0) v=Math.random();
+            return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+        }
+        
+        function goalWeights(xBatch) {
+            const n=xBatch.length, nG=config.goals.length, tau=Math.max(0.001,config.tau);
+            const weights=[], diffs=[], dists=[], closest=[];
+            
+            for(let i=0; i<n; i++) {
+                const rd=[], rdi=[], rl=[];
+                let minD=Infinity, cG=0;
+                
+                for(let g=0; g<nG; g++) {
+                    const dx=xBatch[i][0]-config.goals[g][0], dy=xBatch[i][1]-config.goals[g][1];
+                    const d=Math.sqrt(dx*dx+dy*dy);
+                    rd.push([dx,dy]); rdi.push(d); rl.push(-d/tau);
+                    if(d<minD) { minD=d; cG=g; }
+                }
+                
+                const maxL=Math.max(...rl);
+                const expL=rl.map((l,g) => Math.exp(l-maxL)*config.utilities[g]);
+                const sum=expL.reduce((a,b)=>a+b,0);
+                
+                weights.push(expL.map(e=>e/sum));
+                diffs.push(rd); dists.push(rdi); closest.push(cG);
+            }
+            return {weights, diffs, dists, closest};
+        }
+        
+        function initSimulation() {
+            X=[]; V=[]; M=[]; pathGoals=[];
+            for(let i=0; i<config.nPaths; i++) {
+                const x0=[randn()*0.2, randn()*0.2];
+                X.push([x0.slice()]); V.push([[0,0]]); M.push([x0.slice()]); pathGoals.push(0);
+            }
+            currentStep=0;
+            lambdaSchedule=getSchedule();
+            distanceHistory=[]; varianceHistory=[];
+            updateMetrics(); drawLambdaChart(); clearOccupancyChart();
+        }
+        
+        function simulationStep() {
+            if(currentStep >= config.steps-1) { isRunning=false; updateOccupancyChart(); return false; }
+            
+            const t=currentStep+1;
+            const lam=lambdaSchedule[Math.min(t, lambdaSchedule.length-1)];
+            
+            const xP=X.map(p=>p[p.length-1]), vP=V.map(p=>p[p.length-1]), mP=M.map(p=>p[p.length-1]);
+            const {weights, diffs, dists, closest} = goalWeights(xP);
+            
+            let sumD=0, sumX=0, sumY=0;
+            
+            for(let i=0; i<config.nPaths; i++) {
+                pathGoals[i]=closest[i];
+                
+                const mN=[(1-config.emaBeta)*mP[i][0]+config.emaBeta*xP[i][0],
+                          (1-config.emaBeta)*mP[i][1]+config.emaBeta*xP[i][1]];
+                M[i].push(mN);
+                
+                const fR=[-config.aRet*(xP[i][0]-mN[0]), -config.aRet*(xP[i][1]-mN[1])];
+                
+                let aV=[0,0];
+                for(let g=0; g<config.goals.length; g++) {
+                    aV[0]+=weights[i][g]*diffs[i][g][0];
+                    aV[1]+=weights[i][g]*diffs[i][g][1];
+                }
+                const fA=[-lam*config.aAdv*aV[0], -lam*config.aAdv*aV[1]];
+                
+                const noise=[randn()*config.sigmaNoise, randn()*config.sigmaNoise];
+                
+                const vN=[config.gamma*vP[i][0]+fR[0]+fA[0]+noise[0],
+                          config.gamma*vP[i][1]+fR[1]+fA[1]+noise[1]];
+                V[i].push(vN);
+                
+                const xN=[xP[i][0]+vN[0], xP[i][1]+vN[1]];
+                X[i].push(xN);
+                
+                sumD+=Math.min(...dists[i]);
+                sumX+=xN[0]; sumY+=xN[1];
+            }
+            
+            distanceHistory.push(sumD/config.nPaths);
+            
+            const mX=sumX/config.nPaths, mY=sumY/config.nPaths;
+            let variance=0;
+            for(let i=0; i<config.nPaths; i++) {
+                const c=X[i][X[i].length-1];
+                variance+=(c[0]-mX)**2+(c[1]-mY)**2;
+            }
+            varianceHistory.push(variance/config.nPaths);
+            
+            currentStep=t;
+            return true;
+        }
+        
+        function worldToCanvas(wx, wy, w, h) {
+            const s=Math.min(w,h)/60;
+            return [w/2+wx*s, h/2-wy*s];
+        }
+        
+        function draw() {
+            const dpr=window.devicePixelRatio||1;
+            const w=mainCanvas.width/dpr, h=mainCanvas.height/dpr;
+            
+            ctx.fillStyle='#0a0c10';
+            ctx.fillRect(0,0,w,h);
+            
+            ctx.strokeStyle='rgba(125,211,192,0.04)';
+            ctx.lineWidth=1;
+            for(let i=-30; i<=30; i+=5) {
+                let [x1,y1]=worldToCanvas(i,-30,w,h), [x2,y2]=worldToCanvas(i,30,w,h);
+                ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+                [x1,y1]=worldToCanvas(-30,i,w,h); [x2,y2]=worldToCanvas(30,i,w,h);
+                ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+            }
+            
+            const maxP=Math.min(config.nPaths, X.length, 300);
+            for(let i=0; i<maxP; i++) {
+                if(X[i].length<2) continue;
+                const gI=pathGoals[i]||0;
+                ctx.beginPath();
+                ctx.strokeStyle=config.pathColors[gI];
+                ctx.lineWidth=0.8;
+                
+                let [sx,sy]=worldToCanvas(X[i][0][0],X[i][0][1],w,h);
+                ctx.moveTo(sx,sy);
+                for(let t=1; t<X[i].length; t++) {
+                    const [px,py]=worldToCanvas(X[i][t][0],X[i][t][1],w,h);
+                    ctx.lineTo(px,py);
+                }
+                ctx.stroke();
+            }
+            
+            if(currentStep>0) {
+                for(let i=0; i<Math.min(config.nPaths, X.length); i++) {
+                    if(!X[i] || X[i].length===0) continue;
+                    const pos=X[i][X[i].length-1];
+                    const [px,py]=worldToCanvas(pos[0],pos[1],w,h);
+                    const gI=pathGoals[i]||0;
+                    ctx.beginPath();
+                    ctx.arc(px,py,2.5,0,Math.PI*2);
+                    ctx.fillStyle=config.goalColors[gI]+'99';
+                    ctx.fill();
+                }
+            }
+            
+            const [ox,oy]=worldToCanvas(0,0,w,h);
+            ctx.beginPath(); ctx.arc(ox,oy,6,0,Math.PI*2);
+            ctx.strokeStyle='#4a9b8f'; ctx.lineWidth=1.5; ctx.stroke();
+            
+            for(let g=0; g<config.goals.length; g++) {
+                const [gx,gy]=worldToCanvas(config.goals[g][0],config.goals[g][1],w,h);
+                const sz=8+config.utilities[g]*8;
+                
+                ctx.beginPath(); ctx.arc(gx,gy,sz+6,0,Math.PI*2);
+                ctx.fillStyle=config.goalColors[g]+'25'; ctx.fill();
+                
+                ctx.beginPath();
+                for(let p=0; p<10; p++) {
+                    const a=(p*Math.PI/5)-Math.PI/2;
+                    const r=p%2===0?sz:sz*0.5;
+                    const sx=gx+r*Math.cos(a), sy=gy+r*Math.sin(a);
+                    p===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);
+                }
+                ctx.closePath();
+                ctx.fillStyle=config.goalColors[g]; ctx.fill();
+            }
+        }
+        
+        function updateMetrics() {
+            document.getElementById('stepMetric').textContent=currentStep;
+            const lI=Math.min(currentStep, lambdaSchedule.length-1);
+            document.getElementById('lambdaMetric').textContent=lambdaSchedule.length>0?lambdaSchedule[lI].toFixed(2):'—';
+            if(distanceHistory.length>0) document.getElementById('distanceMetric').textContent=distanceHistory[distanceHistory.length-1].toFixed(1);
+            if(varianceHistory.length>0) document.getElementById('varianceMetric').textContent=varianceHistory[varianceHistory.length-1].toFixed(1);
+        }
+        
+        function drawMiniChart(id, data, color) {
+            const c=document.getElementById(id);
+            const dpr=window.devicePixelRatio||1;
+            const cx=c.getContext('2d');
+            const w=c.width/dpr, h=c.height/dpr;
+            
+            cx.fillStyle='#1a1e28'; cx.fillRect(0,0,w,h);
+            if(data.length<2) return;
+            
+            const max=Math.max(...data)*1.1||1;
+            cx.beginPath(); cx.strokeStyle=color; cx.lineWidth=2;
+            for(let i=0; i<data.length; i++) {
+                const x=(i/(data.length-1))*w;
+                const y=h-(data[i]/max)*h*0.85-h*0.08;
+                i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+            }
+            cx.stroke();
+        }
+        
+        function drawLambdaChart() {
+            const c=document.getElementById('lambdaChart');
+            const dpr=window.devicePixelRatio||1;
+            const cx=c.getContext('2d');
+            const w=c.width/dpr, h=c.height/dpr;
+            
+            cx.fillStyle='#1a1e28'; cx.fillRect(0,0,w,h);
+            const sch=lambdaSchedule.length>0?lambdaSchedule:getSchedule();
+            
+            cx.beginPath(); cx.strokeStyle='#c4785a'; cx.lineWidth=2;
+            for(let i=0; i<sch.length; i++) {
+                const x=(i/(sch.length-1))*w;
+                const y=h-sch[i]*h*0.85-h*0.08;
+                i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+            }
+            cx.stroke();
+            
+            if(currentStep>0 && currentStep<sch.length) {
+                const x=(currentStep/(sch.length-1))*w;
+                const y=h-sch[currentStep]*h*0.85-h*0.08;
+                cx.beginPath(); cx.arc(x,y,5,0,Math.PI*2);
+                cx.fillStyle='#c4785a'; cx.fill();
+            }
+        }
+        
+        function clearOccupancyChart() {
+            const c=document.getElementById('occupancyChart');
+            const dpr=window.devicePixelRatio||1;
+            const cx=c.getContext('2d');
+            cx.fillStyle='#1a1e28'; cx.fillRect(0,0,c.width/dpr,c.height/dpr);
+        }
+        
+        function updateOccupancyChart() {
+            const c=document.getElementById('occupancyChart');
+            const dpr=window.devicePixelRatio||1;
+            const cx=c.getContext('2d');
+            const w=c.width/dpr, h=c.height/dpr;
+            
+            cx.fillStyle='#1a1e28'; cx.fillRect(0,0,w,h);
+            if(X.length===0 || X[0].length===0) return;
+            
+            const occ=[0,0,0];
+            for(let i=0; i<Math.min(config.nPaths, X.length); i++) {
+                if(!X[i] || X[i].length===0) continue;
+                const pos=X[i][X[i].length-1];
+                let minD=Infinity, cl=0;
+                for(let g=0; g<config.goals.length; g++) {
+                    const dx=pos[0]-config.goals[g][0], dy=pos[1]-config.goals[g][1];
+                    const d=Math.sqrt(dx*dx+dy*dy);
+                    if(d<minD) { minD=d; cl=g; }
+                }
+                occ[cl]++;
+            }
+            
+            const tot=occ.reduce((a,b)=>a+b,0);
+            if(tot===0) return;
+            
+            const bW=w/6, gap=w/12;
+            for(let g=0; g<3; g++) {
+                const fr=occ[g]/tot;
+                const bH=fr*h*0.75;
+                const x=gap+g*(bW+gap);
+                const y=h-bH-18;
+                
+                cx.fillStyle=config.goalColors[g];
+                cx.fillRect(x,y,bW,bH);
+                
+                cx.fillStyle='#7dd3c0';
+                cx.font='10px JetBrains Mono';
+                cx.textAlign='center';
+                cx.fillText('G'+(g+1), x+bW/2, h-5);
+                cx.fillText((fr*100).toFixed(0)+'%', x+bW/2, y-5);
+            }
+        }
+        
+        function animate() {
+            if(!isRunning || isPaused) return;
+            
+            if(simulationStep()) {
+                draw(); updateMetrics();
+                if(currentStep%8===0) {
+                    drawMiniChart('distanceChart', distanceHistory, '#4a9bc4');
+                    drawMiniChart('varianceChart', varianceHistory, '#c4785a');
+                    drawLambdaChart();
+                }
+                animationId=requestAnimationFrame(animate);
+            } else {
+                updateOccupancyChart();
+            }
+        }
+        
+        document.getElementById('runBtn').addEventListener('click', () => {
+            if(isRunning && !isPaused) return;
+            if(currentStep===0 || currentStep>=config.steps-1) initSimulation();
+            isRunning=true; isPaused=false;
+            document.getElementById('pauseBtn').textContent='⏸ Pause';
+            animate();
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            isRunning=false; isPaused=false;
+            if(animationId) cancelAnimationFrame(animationId);
+            initSimulation(); draw();
+            document.getElementById('pauseBtn').textContent='⏸ Pause';
+            drawMiniChart('distanceChart', [], '#4a9bc4');
+            drawMiniChart('varianceChart', [], '#c4785a');
+            clearOccupancyChart();
+        });
+        
+        document.getElementById('pauseBtn').addEventListener('click', () => {
+            if(!isRunning) return;
+            isPaused=!isPaused;
+            document.getElementById('pauseBtn').textContent=isPaused?'▶ Resume':'⏸ Pause';
+            if(!isPaused) animate();
+        });
+        
+        document.querySelectorAll('.schedule-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.schedule-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                config.schedule=btn.dataset.schedule;
+                lambdaSchedule=getSchedule();
+                drawLambdaChart();
+            });
+        });
+        
+        // Parameter toggles
+        document.querySelectorAll('.toggle-btn[data-param]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p=btn.dataset.param, d=parseFloat(btn.dataset.delta);
+                const lim=paramLimits[p];
+                config[p]=Math.max(lim.min, Math.min(lim.max, config[p]+d));
+                updateToggleDisplays();
+            });
+        });
+        
+        // Goal toggles
+        document.querySelectorAll('.toggle-btn[data-goal]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const g=parseInt(btn.dataset.goal);
+                const axis=btn.dataset.axis;
+                const d=parseFloat(btn.dataset.delta);
+                
+                if(axis==='dist') {
+                    config.goalDist[g]=Math.max(5, Math.min(35, config.goalDist[g]+d));
+                    updateGoalPosition(g);
+                } else if(axis==='util') {
+                    config.utilities[g]=Math.max(0.1, Math.min(2.0, config.utilities[g]+d));
+                }
+                updateToggleDisplays();
+                draw();
+            });
+        });
+        
+        function updateToggleDisplays() {
+            document.getElementById('sigmaVal').textContent=config.sigmaNoise.toFixed(1);
+            document.getElementById('gammaVal').textContent=config.gamma.toFixed(2);
+            document.getElementById('aRetVal').textContent=config.aRet.toFixed(2);
+            document.getElementById('aAdvVal').textContent=config.aAdv.toFixed(2);
+            document.getElementById('tauVal').textContent=config.tau.toFixed(1);
+            document.getElementById('pathsVal').textContent=config.nPaths;
+            
+            document.getElementById('g1Dist').textContent=config.goalDist[0].toFixed(1);
+            document.getElementById('g2Dist').textContent=config.goalDist[1].toFixed(1);
+            document.getElementById('g3Dist').textContent=config.goalDist[2].toFixed(1);
+            document.getElementById('g1Util').textContent=config.utilities[0].toFixed(1);
+            document.getElementById('g2Util').textContent=config.utilities[1].toFixed(1);
+            document.getElementById('g3Util').textContent=config.utilities[2].toFixed(1);
+            
+            document.getElementById('legendG1').textContent='Goal 1 (U='+config.utilities[0].toFixed(1)+')';
+            document.getElementById('legendG2').textContent='Goal 2 (U='+config.utilities[1].toFixed(1)+')';
+            document.getElementById('legendG3').textContent='Goal 3 (U='+config.utilities[2].toFixed(1)+')';
+        }
+        
+        function resizeCanvas() {
+            const cont=mainCanvas.parentElement;
+            const rect=cont.getBoundingClientRect();
+            const dpr=window.devicePixelRatio||1;
+            const w=Math.min(rect.width-32, 900);
+            const h=w*0.6;
+            
+            mainCanvas.width=w*dpr; mainCanvas.height=h*dpr;
+            mainCanvas.style.width=w+'px'; mainCanvas.style.height=h+'px';
+            ctx.setTransform(1,0,0,1,0,0); ctx.scale(dpr,dpr);
+            
+            document.querySelectorAll('.mini-canvas').forEach(c => {
+                const cR=c.parentElement.getBoundingClientRect();
+                const cW=cR.width-16;
+                c.width=cW*dpr; c.height=120*dpr;
+                c.style.width=cW+'px'; c.style.height='120px';
+                const cX=c.getContext('2d');
+                cX.setTransform(1,0,0,1,0,0); cX.scale(dpr,dpr);
+            });
+            
+            draw(); drawLambdaChart();
+            if(currentStep>=config.steps-1) updateOccupancyChart();
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        
+        setTimeout(() => {
+            resizeCanvas(); initSimulation(); draw(); updateToggleDisplays();
+        }, 50);
+    </script>
+</body>
+</html>
